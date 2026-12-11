@@ -94,15 +94,19 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
             $markup .= $this->getFooterSingleResultMarkup();
 
             if ($isListView) {
-                $container           = Container::getInstance();
-                /** @var PaginationComponent $paginationComponent */
-                $paginationComponent = $container['wwp.theme.component.pagination'];
-                $markup              .= $paginationComponent->getMarkup([
-                    'nbObjects'     => $totalCount,
-                    'perPage'       => $opts['limit'],
-                    'paginationUrl' => esc_url('/?' . http_build_query($baseQueryComponents + ['pageno' => '{pageno}'])),
-                    'currentPage'   => $opts['page'],
-                ]);
+                $container = Container::getInstance();
+                // The pagination component belongs to the theme, not to this package: fall back to an
+                // unpaginated list rather than fail when no theme provides it (D4).
+                if ($container->offsetExists('wwp.theme.component.pagination')) {
+                    /** @var PaginationComponent $paginationComponent */
+                    $paginationComponent = $container['wwp.theme.component.pagination'];
+                    $markup              .= $paginationComponent->getMarkup([
+                        'nbObjects'     => $totalCount,
+                        'perPage'       => $opts['limit'],
+                        'paginationUrl' => esc_url('/?' . http_build_query($baseQueryComponents + ['pageno' => '{pageno}'])),
+                        'currentPage'   => $opts['page'],
+                    ]);
+                }
                 $markup .= $this->getBackButtonMarkup($baseQueryComponents['s']);
             } else {
                 if (!isset($opts['limit']) || (isset($opts['limit']) && $totalCount > $opts['limit'])) {

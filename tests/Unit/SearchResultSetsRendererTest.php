@@ -51,4 +51,18 @@ final class SearchResultSetsRendererTest extends TestCase
         $this->assertStringNotContainsString('data-z="1"', $markup);
         $this->assertStringNotContainsString('<b>', $markup);
     }
+
+    public function testListViewWithoutThemeDoesNotFatal(): void
+    {
+        // No theme is registered: Container::getInstance() has no 'wwp.theme.component.pagination' key (D4).
+        $set = (new SearchResultSet())
+            ->setName('news')
+            ->setLabel('News')
+            ->setTotalCount(1)
+            ->setCollection([(new SearchResult())->setTitle('T')->setLink('https://e.test/')]);
+
+        $markup = $this->renderer->getSetMarkup($set, 'T', ['view' => 'list', 'limit' => 10, 'page' => 1, 'search_service' => 'news']);
+
+        $this->assertStringContainsString('search-go-back', $markup);
+    }
 }
