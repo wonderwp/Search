@@ -230,7 +230,14 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
      */
     protected function highlightSearchTerm($text, $search)
     {
-        return preg_replace('#' . $search . '#iu', '<span class="match">$0</span>', $text);
+        $search = trim((string) $search);
+        if ($search === '') {
+            return (string) $text;
+        }
+        // $text is already HTML-escaped (SEARCH-003): look for the escaped form of the term, literally.
+        $highlighted = preg_replace('#' . preg_quote(esc_html($search), '#') . '#iu', '<span class="match">$0</span>', (string) $text);
+
+        return $highlighted ?? (string) $text;
     }
 
     /**

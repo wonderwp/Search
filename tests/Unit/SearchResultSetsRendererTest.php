@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use WonderWp\Component\Search\Renderer\SearchResultSetsRenderer;
 use WonderWp\Component\Search\Result\SearchResult;
 use WonderWp\Component\Search\ResultSet\SearchResultSet;
+use WonderWp\Component\Search\Tests\Fixtures\TestableSearchResultSetsRenderer;
 
 final class SearchResultSetsRendererTest extends TestCase
 {
@@ -64,5 +65,31 @@ final class SearchResultSetsRendererTest extends TestCase
         $markup = $this->renderer->getSetMarkup($set, 'T', ['view' => 'list', 'limit' => 10, 'page' => 1, 'search_service' => 'news']);
 
         $this->assertStringContainsString('search-go-back', $markup);
+    }
+
+    public function testHighlightIsLiteral(): void
+    {
+        $renderer = new TestableSearchResultSetsRenderer();
+        set_error_handler(static function ($errno, $errstr) {
+            throw new \RuntimeException($errstr);
+        }, E_WARNING);
+
+        try {
+            $this->assertStringContainsString(
+                '<span class="match">prix (TTC</span>',
+                $renderer->exposeHighlightSearchTerm('prix (TTC)', 'prix (TTC')
+            );
+            $this->assertStringContainsString(
+                '<span class="match">a#b</span>',
+                $renderer->exposeHighlightSearchTerm('a#b', 'a#b')
+            );
+            $this->assertSame(
+                'c et <span class="match">c++</span>',
+                $renderer->exposeHighlightSearchTerm('c et c++', 'c++')
+            );
+            $this->assertSame('l eau', $renderer->exposeHighlightSearchTerm('l eau', 'l.eau'));
+        } finally {
+            restore_error_handler();
+        }
     }
 }
