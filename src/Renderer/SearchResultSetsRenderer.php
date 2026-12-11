@@ -100,13 +100,13 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
                 $markup              .= $paginationComponent->getMarkup([
                     'nbObjects'     => $totalCount,
                     'perPage'       => $opts['limit'],
-                    'paginationUrl' => '/?' . http_build_query($baseQueryComponents + ['pageno' => '{pageno}']),
+                    'paginationUrl' => esc_url('/?' . http_build_query($baseQueryComponents + ['pageno' => '{pageno}'])),
                     'currentPage'   => $opts['page'],
                 ]);
                 $markup .= $this->getBackButtonMarkup($baseQueryComponents['s']);
             } else {
                 if (!isset($opts['limit']) || (isset($opts['limit']) && $totalCount > $opts['limit'])) {
-                    $markup .= '<a href="/?' . http_build_query($baseQueryComponents) . '" class="search-all-res-in-cat">' . __('see.all.results', WWP_THEME_TEXTDOMAIN) . '</a>';
+                    $markup .= '<a href="' . esc_url('/?' . http_build_query($baseQueryComponents)) . '" class="search-all-res-in-cat">' . esc_html(__('see.all.results', WWP_THEME_TEXTDOMAIN)) . '</a>';
                 }
             }
 
@@ -120,16 +120,14 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
 
     public function getHeaderSingleResultMarkup(SearchResultSetInterface $set, $totalCount, array $opts = []){
         $markup = '';
-        $class = '';
-        if(isset($opts['class'])){
-            $class = $opts['class'];
-        }
+        $class = isset($opts['class']) ? esc_attr((string) $opts['class']) : '';
+        $view  = sanitize_html_class(!empty($opts['view']) ? (string) $opts['view'] : 'extrait', 'extrait');
 
         $markup .=
-            '<div class="search-result-set search-result-set-' . (!empty($opts['view']) ? $opts['view'] : 'extrait') . ' search-result-set-' . sanitize_title($set->getName()) . '">
+            '<div class="search-result-set search-result-set-' . $view . ' search-result-set-' . sanitize_title($set->getName()) . '">
                 <div class="seat-head"> ' .
             '<span class="set-total">' . (int)$totalCount . '</span> ' .
-            '<span class="set-title">' . $set->getLabel() . '</span>
+            '<span class="set-title">' . esc_html((string) $set->getLabel()) . '</span>
                 </div>
                 <ul class="set-results ' . $class . '">';
 
@@ -137,7 +135,7 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
     }
 
     public function getBackButtonMarkup(string $search){
-        return '<a href="/?s=' . $search . '" class="search-go-back">' . __('back.to.results', WWP_THEME_TEXTDOMAIN) . '</a>';;
+        return '<a href="' . esc_url('/?s=' . $search) . '" class="search-go-back">' . esc_html(__('back.to.results', WWP_THEME_TEXTDOMAIN)) . '</a>';
     }
 
     public function getFooterSingleResultMarkup(){
@@ -147,11 +145,11 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
     public function getSingleResultMarkup(SearchResultInterface $res, $query){
         $markup = '';
         if (method_exists($res, 'getLink') && !empty($res->getLink())) {
-            $markup .= '<a href="' . $res->getLink() . '">';
+            $markup .= '<a href="' . esc_url($res->getLink()) . '">';
         }
 
         if(method_exists($res, 'getTitle')){
-            $markup .= '<span class="res-title">' . $this->highlightSearchTerm($res->getTitle(), $query) . '</span>';
+            $markup .= '<span class="res-title">' . $this->highlightSearchTerm(esc_html(wp_strip_all_tags((string) $res->getTitle())), $query) . '</span>';
         }
 
         if (method_exists($res, 'getContent') && !empty($res->getContent())) {
@@ -212,7 +210,7 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
             $text = '';
         }
 
-        $text = $this->highlightSearchTerm($text, $query);
+        $text = $this->highlightSearchTerm(esc_html($text), $query);
 
         return $text;
 

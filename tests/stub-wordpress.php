@@ -73,6 +73,61 @@ namespace {
         }
     }
 
+    if (!function_exists('esc_html')) {
+        function esc_html($text)
+        {
+            return htmlspecialchars((string) $text, ENT_QUOTES);
+        }
+    }
+
+    if (!function_exists('esc_attr')) {
+        function esc_attr($text)
+        {
+            return htmlspecialchars((string) $text, ENT_QUOTES);
+        }
+    }
+
+    if (!function_exists('esc_url')) {
+        function esc_url($url)
+        {
+            return str_replace(['"', '<', '>', ' '], '', (string) $url);
+        }
+    }
+
+    if (!function_exists('sanitize_html_class')) {
+        function sanitize_html_class($class, $fallback = '')
+        {
+            $sanitized = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $class);
+
+            return $sanitized !== '' ? $sanitized : $fallback;
+        }
+    }
+
+    if (!function_exists('sanitize_title')) {
+        function sanitize_title($title)
+        {
+            return strtolower(preg_replace('/[^A-Za-z0-9-]+/', '-', (string) $title));
+        }
+    }
+
+    if (!function_exists('wp_strip_all_tags')) {
+        function wp_strip_all_tags($text)
+        {
+            return trim(strip_tags((string) $text));
+        }
+    }
+
+    if (!function_exists('__')) {
+        function __($text, $domain = 'default')
+        {
+            return $text;
+        }
+    }
+
+    if (!defined('WWP_THEME_TEXTDOMAIN')) {
+        define('WWP_THEME_TEXTDOMAIN', 'default');
+    }
+
     if (!class_exists('wpdb', false)) {
         class wpdb
         {
