@@ -15,6 +15,8 @@ final class AbstractPostSearchServiceTest extends TestCase
     protected function setUp(): void
     {
         $GLOBALS['wpdb'] = new \wpdb();
+        $GLOBALS['wwp_test_caps'] = [];
+        $GLOBALS['wwp_test_post_types'] = ['post' => true, 'attachment' => true];
         $this->service = new TestablePostSearchService();
     }
 
@@ -47,6 +49,46 @@ final class AbstractPostSearchServiceTest extends TestCase
 
         $this->assertStringContainsString("AGAINST ('*l\\'eau*' IN BOOLEAN MODE)", $countSql);
         $this->assertSame(1, substr_count($countSql, "AGAINST ('*l\\'eau*' IN BOOLEAN MODE)"));
+    }
+
+    public function testOnlyPublicStatusesAreSearchableForAVisitorWithoutRights(): void
+    {
+        $sql = $this->service->exposeQuerySql('hello', ['post'], 'SELECT');
+
+        $this->assertStringContainsString("post_status IN ('publish')", $sql);
+        $this->assertStringNotContainsString('private', $sql);
+        $this->assertStringContainsString("post_password = ''", $sql);
+    }
+
+    public function testPrivateStatusIsSearchableForAUserWithReadPrivatePosts(): void
+    {
+        $GLOBALS['wwp_test_caps'] = ['read_private_posts'];
+
+        $sql = $this->service->exposeQuerySql('hello', ['post'], 'SELECT');
+
+        $this->assertStringContainsString("post_status IN ('publish','private')", $sql);
+    }
+
+    public function testAttachmentSearchIncludesInheritedStatusAndParentVisibility(): void
+    {
+        $GLOBALS['wwp_test_caps'] = ['read_private_posts'];
+
+        $sql = $this->service->exposeQuerySql('hello', ['attachment'], 'SELECT');
+
+        $this->assertStringContainsString('inherit', $sql);
+        $this->assertStringContainsString("post_type <> 'attachment'", $sql);
+    }
+
+    public function testEmptyStatusFilterFallsBackToPublishOnly(): void
+    {
+        $GLOBALS['wwp_test_caps'] = ['read_private_posts'];
+        \add_test_filter('wwp-search.post_search.searchable_post_status', static fn () => []);
+
+        $sql = $this->service->exposeQuerySql('hello', ['post'], 'SELECT');
+
+        $this->assertStringContainsString("post_status IN ('publish')", $sql);
+
+        \clear_test_filters();
     }
 
     public function testGiveSetResultsAppendsLimitAndOffset(): void

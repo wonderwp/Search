@@ -122,13 +122,25 @@ abstract class AbstractPostSearchService extends AbstractSetSearchService
              */
 
             //Post status
-            $searchablePostStatus = ['publish', 'private'];
-            if (in_array('attachment', $postTypes)) {
-                $searchablePostStatus[] = 'inherit';
-            }
+            $searchablePostStatus = $this->getReadablePostStatuses($postTypes);
             $searchablePostStatus = apply_filters('wwp-search.post_search.searchable_post_status', $searchablePostStatus, $postTypes, $action);
-            if (!empty($searchablePostStatus)) {
-                $query['where'][] = "AND $wpdb->posts.post_status IN ('" . implode("','", $searchablePostStatus) . "')";
+            $searchablePostStatus = array_values(array_filter((array) $searchablePostStatus, 'is_string'));
+            if (empty($searchablePostStatus)) {
+                $searchablePostStatus = ['publish'];
+            }
+            $query['where'][] = $wpdb->prepare(
+                "AND $wpdb->posts.post_status IN (" . implode(',', array_fill(0, count($searchablePostStatus), '%s')) . ')',
+                ...$searchablePostStatus
+            );
+
+            // Password-protected content never appears in search results (WordPress shows a form instead).
+            $query['where'][] = "AND $wpdb->posts.post_password = ''";
+
+            // Attachments inherit their parent's visibility.
+            if (in_array('attachment', $postTypes, true)) {
+                $query['where'][] = "AND ($wpdb->posts.post_type <> 'attachment' OR $wpdb->posts.post_parent = 0"
+                    . " OR EXISTS (SELECT 1 FROM $wpdb->posts AS wwp_parent WHERE wwp_parent.ID = $wpdb->posts.post_parent"
+                    . " AND wwp_parent.post_status = 'publish' AND wwp_parent.post_password = ''))";
             }
 
             //Post types
@@ -149,6 +161,36 @@ abstract class AbstractPostSearchService extends AbstractSetSearchService
         }
 
         return apply_filters('AbstractPostSearchService.query', $query, $searchText, $postTypes, $action);
+    }
+
+    /**
+     * Statuses the current visitor may read, mirroring WP_Query:
+     * public statuses for everyone, private ones only when the visitor can read private posts
+     * for every searched post type.
+     *
+     * @param array $postTypes
+     *
+     * @return string[]
+     */
+    protected function getReadablePostStatuses(array $postTypes)
+    {
+        $statuses = array_values(get_post_stati(['public' => true]));
+
+        $canReadPrivate = !empty($postTypes) && is_user_logged_in();
+        foreach ($postTypes as $postType) {
+            $object = get_post_type_object($postType);
+            if (!$object || !current_user_can($object->cap->read_private_posts)) {
+                $canReadPrivate = false;
+            }
+        }
+        if ($canReadPrivate) {
+            $statuses = array_merge($statuses, array_values(get_post_stati(['private' => true])));
+        }
+        if (in_array('attachment', $postTypes, true)) {
+            $statuses[] = 'inherit';
+        }
+
+        return array_values(array_unique($statuses));
     }
 
     /**
