@@ -1,5 +1,7 @@
 <?php
 
+defined('ABSPATH') || exit;
+
 use WonderWp\Component\PluginSkeleton\Exception\ServiceNotFoundException;
 use WonderWp\Component\Search\Engine\SearchEngine;
 use WonderWp\Component\Search\Engine\SearchEngineInterface;
