@@ -2,7 +2,7 @@
 
 namespace WonderWp\Component\Search\Result;
 
-class AbstractSearchResult implements SearchResultInterface
+abstract class AbstractSearchResult implements SearchResultInterface
 {
     protected $thumb;
     protected $title;
