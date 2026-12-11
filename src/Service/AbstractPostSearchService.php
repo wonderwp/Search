@@ -82,7 +82,8 @@ abstract class AbstractPostSearchService extends AbstractSetSearchService
      * @param array  $postTypes
      * @param string $action
      *
-     * @return array
+     * @return array fragments of SQL, already escaped/prepared. A filter on `AbstractPostSearchService.query`
+     *               that adds a condition built from an input must itself go through `$wpdb->prepare()`.
      */
     protected function getQueryBuilder($searchText, $postTypes = [], $action = "SELECT")
     {
@@ -96,7 +97,10 @@ abstract class AbstractPostSearchService extends AbstractSetSearchService
 
         if ($searchText) {
             // Search for longer sentences
-            $searchText = '*' . trim($searchText, '*') . '*';
+            $searchText = '*' . trim((string) $searchText, '*') . '*';
+            // The search text comes from the visitor: it is only ever sent to MySQL as a prepared value.
+            $match = 'MATCH (' . implode(',', $this->getIndexedFields()) . ') '
+                . $wpdb->prepare('AGAINST (%s ' . self::SEARCH_MODIFIER . ')', $searchText);
 
             /**
              * SELECT
@@ -105,7 +109,7 @@ abstract class AbstractPostSearchService extends AbstractSetSearchService
                 $query['select'][] = "COUNT(*) as cpt";
             } else {
                 $query['select'][] = "$wpdb->posts.*";
-                $query['select'][] = "MATCH (" . implode(',', $this->getIndexedFields()) . ") AGAINST ('" . $searchText . "' " . self::SEARCH_MODIFIER . ") as score";
+                $query['select'][] = $match . ' as score';
             }
 
             /**
@@ -133,7 +137,7 @@ abstract class AbstractPostSearchService extends AbstractSetSearchService
             }
 
             //Query matching
-            $query['where'][] = "AND MATCH (" . implode(',', $this->getIndexedFields()) . ") AGAINST ('" . $searchText . "' " . self::SEARCH_MODIFIER . ")";
+            $query['where'][] = 'AND ' . $match;
 
             /**
              * ORDER BY

@@ -29,6 +29,26 @@ final class AbstractPostSearchServiceTest extends TestCase
         $this->assertStringContainsString('ORDER BY score DESC', $sql);
     }
 
+    public function testSearchTextIsPreparedBeforeReachingSql(): void
+    {
+        /** @var \wpdb $wpdb */
+        global $wpdb;
+
+        $selectSql = $this->service->exposeQuerySql("l'eau", ['post'], 'SELECT');
+
+        $this->assertSame("*l'eau*", $wpdb->preparedCalls[0]['args'][0]);
+        $this->assertStringContainsString("AGAINST ('*l\\'eau*' IN BOOLEAN MODE)", $selectSql);
+        $this->assertStringNotContainsString("'*l'eau*'", $selectSql);
+        // once for the score in SELECT, once for the WHERE clause
+        $this->assertSame(2, substr_count($selectSql, "AGAINST ('*l\\'eau*' IN BOOLEAN MODE)"));
+
+        $wpdb->preparedCalls = [];
+        $countSql = $this->service->exposeQuerySql("l'eau", ['post'], 'COUNT');
+
+        $this->assertStringContainsString("AGAINST ('*l\\'eau*' IN BOOLEAN MODE)", $countSql);
+        $this->assertSame(1, substr_count($countSql, "AGAINST ('*l\\'eau*' IN BOOLEAN MODE)"));
+    }
+
     public function testGiveSetResultsAppendsLimitAndOffset(): void
     {
         /** @var \wpdb $wpdb */
