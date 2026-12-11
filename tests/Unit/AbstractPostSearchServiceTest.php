@@ -101,4 +101,38 @@ final class AbstractPostSearchServiceTest extends TestCase
         $this->assertCount(1, $wpdb->executedQueries);
         $this->assertStringEndsWith('LIMIT 5 OFFSET 10', $wpdb->executedQueries[0]);
     }
+
+    public function testGiveSetResultsSanitizesNonNumericLimitAndOffset(): void
+    {
+        /** @var \wpdb $wpdb */
+        global $wpdb;
+
+        $this->service->exposeGiveSetResults('news', ['limit' => '5 x', 'offset' => '-3']);
+
+        $this->assertStringEndsWith('LIMIT 5 OFFSET 0', $wpdb->executedQueries[0]);
+    }
+
+    public function testGiveSetResultsDefaultsLimitAndOffsetWhenMissing(): void
+    {
+        /** @var \wpdb $wpdb */
+        global $wpdb;
+
+        set_error_handler(static function ($errno, $errstr) {
+            throw new \RuntimeException($errstr);
+        }, E_WARNING);
+        try {
+            $this->service->exposeGiveSetResults('news', []);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertStringEndsWith('LIMIT 10 OFFSET 0', $wpdb->executedQueries[0]);
+    }
+
+    public function testMultiplePostTypesArePreparedAsAList(): void
+    {
+        $sql = $this->service->exposeQuerySql('x', ['post', 'page']);
+
+        $this->assertStringContainsString("post_type IN ('post','page')", $sql);
+    }
 }

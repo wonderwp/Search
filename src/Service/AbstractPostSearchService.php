@@ -50,7 +50,9 @@ abstract class AbstractPostSearchService extends AbstractSetSearchService
 
         $resCollection = [];
         $queryStr      = $this->getQuerySql($query, [static::POST_TYPE], 'SELECT');
-        $queryStr      .= ' LIMIT ' . $opts['limit'] . ' OFFSET ' . $opts['offset'];
+        $limit         = max(1, (int) ($opts['limit'] ?? 10));
+        $offset        = max(0, (int) ($opts['offset'] ?? 0));
+        $queryStr      .= $this->wpdb->prepare(' LIMIT %d OFFSET %d', $limit, $offset);
         $dbCollection  = $this->wpdb->get_results($queryStr);
         if (!empty($dbCollection)) {
             foreach ($dbCollection as $dbRow) {
@@ -145,7 +147,11 @@ abstract class AbstractPostSearchService extends AbstractSetSearchService
 
             //Post types
             if (!empty($postTypes)) {
-                $query['where'][] = "AND $wpdb->posts.post_type IN ('" . implode(',', $postTypes) . "')";
+                $postTypes         = array_values(array_map('strval', $postTypes));
+                $query['where'][] = $wpdb->prepare(
+                    "AND $wpdb->posts.post_type IN (" . implode(',', array_fill(0, count($postTypes), '%s')) . ')',
+                    ...$postTypes
+                );
             }
 
             //Query matching
