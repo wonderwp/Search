@@ -23,6 +23,31 @@ final class TestablePostSearchService extends AbstractPostSearchService
     {
         return $this->giveSetResults($query, $opts);
     }
+
+    public function exposeBuildMatchClause(string $searchText): string
+    {
+        return $this->buildMatchClause($searchText);
+    }
+
+    public function exposeBuildPostStatusClause(array $postTypes, string $action = 'SELECT'): string
+    {
+        return $this->buildPostStatusClause($postTypes, $action);
+    }
+
+    public function exposeBuildPasswordExclusionClause(): string
+    {
+        return $this->buildPasswordExclusionClause();
+    }
+
+    public function exposeBuildAttachmentParentVisibilityClause(array $postTypes): string
+    {
+        return $this->buildAttachmentParentVisibilityClause($postTypes);
+    }
+
+    public function exposeBuildPostTypeClause(array $postTypes): string
+    {
+        return $this->buildPostTypeClause($postTypes);
+    }
 }
 
 final class TestableSearchResultSetsRenderer extends SearchResultSetsRenderer

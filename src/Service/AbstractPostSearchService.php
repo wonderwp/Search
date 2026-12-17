@@ -97,76 +97,141 @@ abstract class AbstractPostSearchService extends AbstractSetSearchService
             'orderby' => [],
         ];
 
-        if ($searchText) {
-            // Search for longer sentences
-            $searchText = '*' . trim((string) $searchText, '*') . '*';
-            // The search text comes from the visitor: it is only ever sent to MySQL as a prepared value.
-            $match = 'MATCH (' . implode(',', $this->getIndexedFields()) . ') '
-                . $wpdb->prepare('AGAINST (%s ' . self::SEARCH_MODIFIER . ')', $searchText);
+        if (!$searchText) {
+            return apply_filters('AbstractPostSearchService.query', $query, $searchText, $postTypes, $action);
+        }
 
-            /**
-             * SELECT
-             */
-            if ($action == 'COUNT') {
-                $query['select'][] = "COUNT(*) as cpt";
-            } else {
-                $query['select'][] = "$wpdb->posts.*";
-                $query['select'][] = $match . ' as score';
-            }
+        // Search for longer sentences
+        $searchText = '*' . trim((string) $searchText, '*') . '*';
+        $match      = $this->buildMatchClause($searchText);
 
-            /**
-             * FROM
-             */
-            $query['from'][] = "$wpdb->posts";
+        if ($action == 'COUNT') {
+            $query['select'][] = "COUNT(*) as cpt";
+        } else {
+            $query['select'][] = "$wpdb->posts.*";
+            $query['select'][] = $match . ' as score';
+        }
 
-            /**
-             * WHERE
-             */
+        $query['from'][] = "$wpdb->posts";
 
-            //Post status
-            $searchablePostStatus = $this->getReadablePostStatuses($postTypes);
-            $searchablePostStatus = apply_filters('wwp-search.post_search.searchable_post_status', $searchablePostStatus, $postTypes, $action);
-            $searchablePostStatus = array_values(array_filter((array) $searchablePostStatus, 'is_string'));
-            if (empty($searchablePostStatus)) {
-                $searchablePostStatus = ['publish'];
-            }
-            $query['where'][] = $wpdb->prepare(
-                "AND $wpdb->posts.post_status IN (" . implode(',', array_fill(0, count($searchablePostStatus), '%s')) . ')',
-                ...$searchablePostStatus
-            );
+        $query['where'][] = $this->buildPostStatusClause($postTypes, $action);
+        $query['where'][] = $this->buildPasswordExclusionClause();
 
-            // Password-protected content never appears in search results (WordPress shows a form instead).
-            $query['where'][] = "AND $wpdb->posts.post_password = ''";
+        $attachmentVisibility = $this->buildAttachmentParentVisibilityClause($postTypes);
+        if ($attachmentVisibility !== '') {
+            $query['where'][] = $attachmentVisibility;
+        }
 
-            // Attachments inherit their parent's visibility.
-            if (in_array('attachment', $postTypes, true)) {
-                $query['where'][] = "AND ($wpdb->posts.post_type <> 'attachment' OR $wpdb->posts.post_parent = 0"
-                    . " OR EXISTS (SELECT 1 FROM $wpdb->posts AS wwp_parent WHERE wwp_parent.ID = $wpdb->posts.post_parent"
-                    . " AND wwp_parent.post_status = 'publish' AND wwp_parent.post_password = ''))";
-            }
+        $postTypeClause = $this->buildPostTypeClause($postTypes);
+        if ($postTypeClause !== '') {
+            $query['where'][] = $postTypeClause;
+        }
 
-            //Post types
-            if (!empty($postTypes)) {
-                $postTypes         = array_values(array_map('strval', $postTypes));
-                $query['where'][] = $wpdb->prepare(
-                    "AND $wpdb->posts.post_type IN (" . implode(',', array_fill(0, count($postTypes), '%s')) . ')',
-                    ...$postTypes
-                );
-            }
+        $query['where'][] = 'AND ' . $match;
 
-            //Query matching
-            $query['where'][] = 'AND ' . $match;
-
-            /**
-             * ORDER BY
-             */
-            if ($action == 'SELECT') {
-                $query['orderby'][] = "score DESC";
-            }
-
+        if ($action == 'SELECT') {
+            $query['orderby'][] = "score DESC";
         }
 
         return apply_filters('AbstractPostSearchService.query', $query, $searchText, $postTypes, $action);
+    }
+
+    /**
+     * The `MATCH (…) AGAINST (%s …)` fragment, with the search text already prepared.
+     *
+     * @param string $searchText the `*…*`-wrapped search text
+     *
+     * @return string
+     */
+    protected function buildMatchClause($searchText)
+    {
+        global $wpdb;
+
+        // The search text comes from the visitor: it is only ever sent to MySQL as a prepared value.
+        return 'MATCH (' . implode(',', $this->getIndexedFields()) . ') '
+            . $wpdb->prepare('AGAINST (%s ' . self::SEARCH_MODIFIER . ')', $searchText);
+    }
+
+    /**
+     * The `post_status IN (…)` WHERE fragment: the visitor's readable statuses (SEARCH-002),
+     * as widened or narrowed by `wwp-search.post_search.searchable_post_status`.
+     *
+     * @param array  $postTypes
+     * @param string $action
+     *
+     * @return string
+     */
+    protected function buildPostStatusClause(array $postTypes, $action)
+    {
+        global $wpdb;
+
+        $searchablePostStatus = $this->getReadablePostStatuses($postTypes);
+        $searchablePostStatus = apply_filters('wwp-search.post_search.searchable_post_status', $searchablePostStatus, $postTypes, $action);
+        $searchablePostStatus = array_values(array_filter((array) $searchablePostStatus, 'is_string'));
+        if (empty($searchablePostStatus)) {
+            $searchablePostStatus = ['publish'];
+        }
+
+        return $wpdb->prepare(
+            "AND $wpdb->posts.post_status IN (" . implode(',', array_fill(0, count($searchablePostStatus), '%s')) . ')',
+            ...$searchablePostStatus
+        );
+    }
+
+    /**
+     * The WHERE fragment excluding password-protected content (SEARCH-002): WordPress shows
+     * a password form for it instead of the content, so search must not reveal it either.
+     *
+     * @return string
+     */
+    protected function buildPasswordExclusionClause()
+    {
+        global $wpdb;
+
+        return "AND $wpdb->posts.post_password = ''";
+    }
+
+    /**
+     * The WHERE fragment restricting attachments to one whose parent is itself publicly
+     * readable (SEARCH-002); empty when `attachment` is not among the searched post types.
+     *
+     * @param array $postTypes
+     *
+     * @return string
+     */
+    protected function buildAttachmentParentVisibilityClause(array $postTypes)
+    {
+        if (!in_array('attachment', $postTypes, true)) {
+            return '';
+        }
+
+        global $wpdb;
+
+        return "AND ($wpdb->posts.post_type <> 'attachment' OR $wpdb->posts.post_parent = 0"
+            . " OR EXISTS (SELECT 1 FROM $wpdb->posts AS wwp_parent WHERE wwp_parent.ID = $wpdb->posts.post_parent"
+            . " AND wwp_parent.post_status = 'publish' AND wwp_parent.post_password = ''))";
+    }
+
+    /**
+     * The `post_type IN (…)` WHERE fragment (SEARCH-005); empty when `$postTypes` is empty.
+     *
+     * @param array $postTypes
+     *
+     * @return string
+     */
+    protected function buildPostTypeClause(array $postTypes)
+    {
+        if (empty($postTypes)) {
+            return '';
+        }
+
+        global $wpdb;
+        $postTypes = array_values(array_map('strval', $postTypes));
+
+        return $wpdb->prepare(
+            "AND $wpdb->posts.post_type IN (" . implode(',', array_fill(0, count($postTypes), '%s')) . ')',
+            ...$postTypes
+        );
     }
 
     /**

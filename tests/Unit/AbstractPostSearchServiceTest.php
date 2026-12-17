@@ -135,4 +135,53 @@ final class AbstractPostSearchServiceTest extends TestCase
 
         $this->assertStringContainsString("post_type IN ('post','page')", $sql);
     }
+
+    public function testBuildMatchClausePreparesTheSearchText(): void
+    {
+        $clause = $this->service->exposeBuildMatchClause("*l'eau*");
+
+        $this->assertStringContainsString('MATCH (post_title,post_content,post_excerpt,post_name)', $clause);
+        $this->assertStringContainsString("AGAINST ('*l\\'eau*' IN BOOLEAN MODE)", $clause);
+    }
+
+    public function testBuildPostStatusClauseFallsBackToPublishWhenFilterEmptiesIt(): void
+    {
+        \add_test_filter('wwp-search.post_search.searchable_post_status', static fn () => []);
+
+        $clause = $this->service->exposeBuildPostStatusClause(['post']);
+
+        \clear_test_filters();
+
+        $this->assertStringContainsString("post_status IN ('publish')", $clause);
+    }
+
+    public function testBuildPasswordExclusionClauseExcludesProtectedPosts(): void
+    {
+        $this->assertStringContainsString("post_password = ''", $this->service->exposeBuildPasswordExclusionClause());
+    }
+
+    public function testBuildAttachmentParentVisibilityClauseIsEmptyWithoutAttachments(): void
+    {
+        $this->assertSame('', $this->service->exposeBuildAttachmentParentVisibilityClause(['post']));
+    }
+
+    public function testBuildAttachmentParentVisibilityClauseChecksTheParentWhenAttachmentsAreSearched(): void
+    {
+        $clause = $this->service->exposeBuildAttachmentParentVisibilityClause(['attachment']);
+
+        $this->assertStringContainsString("post_type <> 'attachment'", $clause);
+        $this->assertStringContainsString('wwp_parent.post_status', $clause);
+    }
+
+    public function testBuildPostTypeClauseIsEmptyWithoutPostTypes(): void
+    {
+        $this->assertSame('', $this->service->exposeBuildPostTypeClause([]));
+    }
+
+    public function testBuildPostTypeClausePreparesEveryType(): void
+    {
+        $clause = $this->service->exposeBuildPostTypeClause(['post', 'page']);
+
+        $this->assertStringContainsString("post_type IN ('post','page')", $clause);
+    }
 }
