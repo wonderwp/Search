@@ -2,9 +2,7 @@
 
 namespace WonderWp\Component\Search\Renderer;
 
-use WonderWp\Component\DependencyInjection\Container;
 use WonderWp\Component\Search\ResultSet\SearchResultSetInterface;
-use WonderWp\Theme\Core\Component\PaginationComponent;
 use WonderWp\Component\Search\Result\SearchResultInterface;
 
 class SearchResultSetsRenderer implements SearchResultsRendererInterface
@@ -94,24 +92,10 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
             $markup .= $this->getFooterSingleResultMarkup();
 
             if ($isListView) {
-                $container = Container::getInstance();
-                // The pagination component belongs to the theme, not to this package: fall back to an
-                // unpaginated list rather than fail when no theme provides it (D4).
-                if ($container->offsetExists('wwp.theme.component.pagination')) {
-                    /** @var PaginationComponent $paginationComponent */
-                    $paginationComponent = $container['wwp.theme.component.pagination'];
-                    $markup              .= $paginationComponent->getMarkup([
-                        'nbObjects'     => $totalCount,
-                        'perPage'       => $opts['limit'],
-                        'paginationUrl' => esc_url('/?' . http_build_query($baseQueryComponents + ['pageno' => '{pageno}'])),
-                        'currentPage'   => $opts['page'],
-                    ]);
-                }
+                $markup .= $this->getPaginationMarkup($totalCount, $opts, $baseQueryComponents);
                 $markup .= $this->getBackButtonMarkup($baseQueryComponents['s']);
             } else {
-                if (!isset($opts['limit']) || (isset($opts['limit']) && $totalCount > $opts['limit'])) {
-                    $markup .= '<a href="' . esc_url('/?' . http_build_query($baseQueryComponents)) . '" class="search-all-res-in-cat">' . esc_html(__('see.all.results', WWP_THEME_TEXTDOMAIN)) . '</a>';
-                }
+                $markup .= $this->getSeeAllResultsMarkup($totalCount, $opts, $baseQueryComponents);
             }
 
             $markup .=
@@ -120,6 +104,47 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
         }
 
         return $markup;
+    }
+
+    /**
+     * Pagination markup for the 'list' view.
+     *
+     * This package ships no pagination widget of its own, and must not reach into a
+     * theme-specific container key to find one (that coupled the framework to a particular
+     * theme's internals — see the review on PR #11). The default is the same single link used
+     * by the 'extract' view (getSeeAllResultsMarkup()); a theme that wants real paginated
+     * links (page numbers, prev/next) hooks the 'wwp.search.render.pagination' filter and
+     * returns its own markup instead.
+     *
+     * @param int   $totalCount
+     * @param array $opts
+     * @param array $baseQueryComponents
+     *
+     * @return string
+     */
+    protected function getPaginationMarkup($totalCount, array $opts, array $baseQueryComponents)
+    {
+        $default = $this->getSeeAllResultsMarkup($totalCount, $opts, $baseQueryComponents);
+
+        return apply_filters('wwp.search.render.pagination', $default, $totalCount, $opts, $baseQueryComponents);
+    }
+
+    /**
+     * The "see all results" link shown once a set's results exceed $opts['limit'].
+     *
+     * @param int   $totalCount
+     * @param array $opts
+     * @param array $baseQueryComponents
+     *
+     * @return string
+     */
+    protected function getSeeAllResultsMarkup($totalCount, array $opts, array $baseQueryComponents)
+    {
+        if (isset($opts['limit']) && $totalCount <= $opts['limit']) {
+            return '';
+        }
+
+        return '<a href="' . esc_url('/?' . http_build_query($baseQueryComponents)) . '" class="search-all-res-in-cat">' . esc_html(__('see.all.results', WWP_THEME_TEXTDOMAIN)) . '</a>';
     }
 
     public function getHeaderSingleResultMarkup(SearchResultSetInterface $set, $totalCount, array $opts = []){

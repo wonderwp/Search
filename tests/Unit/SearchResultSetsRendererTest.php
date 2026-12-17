@@ -53,18 +53,41 @@ final class SearchResultSetsRendererTest extends TestCase
         $this->assertStringNotContainsString('<b>', $markup);
     }
 
-    public function testListViewWithoutThemeDoesNotFatal(): void
+    public function testListViewDefaultPaginationIsTheSeeAllResultsLink(): void
     {
-        // No theme is registered: Container::getInstance() has no 'wwp.theme.component.pagination' key (D4).
+        // The package has no pagination widget of its own and must not depend on one from a
+        // theme (review on PR #11): the default 'list' view pagination is the same link used
+        // by the 'extract' view, not a theme-specific component looked up in the container.
         $set = (new SearchResultSet())
             ->setName('news')
             ->setLabel('News')
-            ->setTotalCount(1)
+            ->setTotalCount(20)
             ->setCollection([(new SearchResult())->setTitle('T')->setLink('https://e.test/')]);
 
         $markup = $this->renderer->getSetMarkup($set, 'T', ['view' => 'list', 'limit' => 10, 'page' => 1, 'search_service' => 'news']);
 
+        $this->assertStringContainsString('search-all-res-in-cat', $markup);
         $this->assertStringContainsString('search-go-back', $markup);
+    }
+
+    public function testListViewPaginationIsFilterable(): void
+    {
+        \add_test_filter('wwp.search.render.pagination', static fn () => '<nav class="custom-pagination"></nav>');
+
+        $set = (new SearchResultSet())
+            ->setName('news')
+            ->setLabel('News')
+            ->setTotalCount(20)
+            ->setCollection([(new SearchResult())->setTitle('T')->setLink('https://e.test/')]);
+
+        try {
+            $markup = $this->renderer->getSetMarkup($set, 'T', ['view' => 'list', 'limit' => 10, 'page' => 1, 'search_service' => 'news']);
+        } finally {
+            \clear_test_filters();
+        }
+
+        $this->assertStringContainsString('custom-pagination', $markup);
+        $this->assertStringNotContainsString('search-all-res-in-cat', $markup);
     }
 
     public function testHighlightIsLiteral(): void
