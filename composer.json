@@ -18,7 +18,9 @@
   "require": {
     "php": "^8.3",
     "wonderwp/dependency-injection": "dev-feature/php_8",
-    "wonderwp/media": "dev-feature/php_8"
+    "wonderwp/media": "dev-feature/php_8",
+    "wonderwp/plugin-skeleton": "dev-feature/php_8",
+    "wonderwp/service": "dev-feature/php_8"
   },
   "require-dev": {
     "phpunit/phpunit": "^12.0"

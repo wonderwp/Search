@@ -2,9 +2,7 @@
 
 namespace WonderWp\Component\Search\Renderer;
 
-use WonderWp\Component\DependencyInjection\Container;
 use WonderWp\Component\Search\ResultSet\SearchResultSetInterface;
-use WonderWp\Theme\Core\Component\PaginationComponent;
 use WonderWp\Component\Search\Result\SearchResultInterface;
 
 class SearchResultSetsRenderer implements SearchResultsRendererInterface
@@ -94,20 +92,10 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
             $markup .= $this->getFooterSingleResultMarkup();
 
             if ($isListView) {
-                $container           = Container::getInstance();
-                /** @var PaginationComponent $paginationComponent */
-                $paginationComponent = $container['wwp.theme.component.pagination'];
-                $markup              .= $paginationComponent->getMarkup([
-                    'nbObjects'     => $totalCount,
-                    'perPage'       => $opts['limit'],
-                    'paginationUrl' => '/?' . http_build_query($baseQueryComponents + ['pageno' => '{pageno}']),
-                    'currentPage'   => $opts['page'],
-                ]);
+                $markup .= $this->getPaginationMarkup($totalCount, $opts, $baseQueryComponents);
                 $markup .= $this->getBackButtonMarkup($baseQueryComponents['s']);
             } else {
-                if (!isset($opts['limit']) || (isset($opts['limit']) && $totalCount > $opts['limit'])) {
-                    $markup .= '<a href="/?' . http_build_query($baseQueryComponents) . '" class="search-all-res-in-cat">' . __('see.all.results', WWP_THEME_TEXTDOMAIN) . '</a>';
-                }
+                $markup .= $this->getSeeAllResultsMarkup($totalCount, $opts, $baseQueryComponents);
             }
 
             $markup .=
@@ -118,18 +106,57 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
         return $markup;
     }
 
-    public function getHeaderSingleResultMarkup(SearchResultSetInterface $set, $totalCount, array $opts = []){
-        $markup = '';
-        $class = '';
-        if(isset($opts['class'])){
-            $class = $opts['class'];
+    /**
+     * Pagination markup for the 'list' view.
+     *
+     * This package ships no pagination widget of its own, and must not reach into a
+     * theme-specific container key to find one (that coupled the framework to a particular
+     * theme's internals — see the review on PR #11). The default is the same single link used
+     * by the 'extract' view (getSeeAllResultsMarkup()); a theme that wants real paginated
+     * links (page numbers, prev/next) hooks the 'wwp.search.render.pagination' filter and
+     * returns its own markup instead.
+     *
+     * @param int   $totalCount
+     * @param array $opts
+     * @param array $baseQueryComponents
+     *
+     * @return string
+     */
+    protected function getPaginationMarkup($totalCount, array $opts, array $baseQueryComponents)
+    {
+        $default = $this->getSeeAllResultsMarkup($totalCount, $opts, $baseQueryComponents);
+
+        return apply_filters('wwp.search.render.pagination', $default, $totalCount, $opts, $baseQueryComponents);
+    }
+
+    /**
+     * The "see all results" link shown once a set's results exceed $opts['limit'].
+     *
+     * @param int   $totalCount
+     * @param array $opts
+     * @param array $baseQueryComponents
+     *
+     * @return string
+     */
+    protected function getSeeAllResultsMarkup($totalCount, array $opts, array $baseQueryComponents)
+    {
+        if (isset($opts['limit']) && $totalCount <= $opts['limit']) {
+            return '';
         }
 
+        return '<a href="' . esc_url('/?' . http_build_query($baseQueryComponents)) . '" class="search-all-res-in-cat">' . esc_html(__('see.all.results', WWP_THEME_TEXTDOMAIN)) . '</a>';
+    }
+
+    public function getHeaderSingleResultMarkup(SearchResultSetInterface $set, $totalCount, array $opts = []){
+        $markup = '';
+        $class = isset($opts['class']) ? esc_attr((string) $opts['class']) : '';
+        $view  = sanitize_html_class(!empty($opts['view']) ? (string) $opts['view'] : 'extrait', 'extrait');
+
         $markup .=
-            '<div class="search-result-set search-result-set-' . (!empty($opts['view']) ? $opts['view'] : 'extrait') . ' search-result-set-' . sanitize_title($set->getName()) . '">
+            '<div class="search-result-set search-result-set-' . $view . ' search-result-set-' . sanitize_title($set->getName()) . '">
                 <div class="seat-head"> ' .
             '<span class="set-total">' . (int)$totalCount . '</span> ' .
-            '<span class="set-title">' . $set->getLabel() . '</span>
+            '<span class="set-title">' . esc_html((string) $set->getLabel()) . '</span>
                 </div>
                 <ul class="set-results ' . $class . '">';
 
@@ -137,7 +164,7 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
     }
 
     public function getBackButtonMarkup(string $search){
-        return '<a href="/?s=' . $search . '" class="search-go-back">' . __('back.to.results', WWP_THEME_TEXTDOMAIN) . '</a>';;
+        return '<a href="' . esc_url('/?s=' . $search) . '" class="search-go-back">' . esc_html(__('back.to.results', WWP_THEME_TEXTDOMAIN)) . '</a>';
     }
 
     public function getFooterSingleResultMarkup(){
@@ -147,11 +174,11 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
     public function getSingleResultMarkup(SearchResultInterface $res, $query){
         $markup = '';
         if (method_exists($res, 'getLink') && !empty($res->getLink())) {
-            $markup .= '<a href="' . $res->getLink() . '">';
+            $markup .= '<a href="' . esc_url($res->getLink()) . '">';
         }
 
         if(method_exists($res, 'getTitle')){
-            $markup .= '<span class="res-title">' . $this->highlightSearchTerm($res->getTitle(), $query) . '</span>';
+            $markup .= '<span class="res-title">' . $this->highlightSearchTerm(esc_html(wp_strip_all_tags((string) $res->getTitle())), $query) . '</span>';
         }
 
         if (method_exists($res, 'getContent') && !empty($res->getContent())) {
@@ -212,7 +239,7 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
             $text = '';
         }
 
-        $text = $this->highlightSearchTerm($text, $query);
+        $text = $this->highlightSearchTerm(esc_html($text), $query);
 
         return $text;
 
@@ -228,7 +255,14 @@ class SearchResultSetsRenderer implements SearchResultsRendererInterface
      */
     protected function highlightSearchTerm($text, $search)
     {
-        return preg_replace('#' . $search . '#iu', '<span class="match">$0</span>', $text);
+        $search = trim((string) $search);
+        if ($search === '') {
+            return (string) $text;
+        }
+        // $text is already HTML-escaped (SEARCH-003): look for the escaped form of the term, literally.
+        $highlighted = preg_replace('#' . preg_quote(esc_html($search), '#') . '#iu', '<span class="match">$0</span>', (string) $text);
+
+        return $highlighted ?? (string) $text;
     }
 
     /**
